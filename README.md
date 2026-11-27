@@ -55,6 +55,10 @@ APK 输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。Gradle 会�
 
 Android 壳支持文件选择、麦克风权限、旁白录制、下载目录导出与本地工程恢复。
 
+## 自动构建
+
+GitHub Actions 会在推送与 Pull Request 时自动构建 Web、Windows EXE 和 Android APK，并在 Artifacts 中提供下载。
+
 ## 插件开发
 
 插件由 `manifest.json` 与 JavaScript 入口组成：
