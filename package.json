@@ -1,0 +1,54 @@
+{
+  "name": "dreikantercut",
+  "version": "2.0.0",
+  "description": "Dreikantercut — 极简、高效、可扩展的开源视频剪辑器",
+  "productName": "Dreikantercut",
+  "license": "MIT",
+  "author": "Dreikantercut Contributors",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "node scripts/server.mjs",
+    "build:web": "node scripts/prepare-web.mjs",
+    "start": "electron .",
+    "build:win": "electron-builder --win nsis",
+    "build:android": "cd android && gradlew assembleDebug",
+    "android:open": "cd android && gradlew installDebug"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.dreikantercut.app",
+    "productName": "Dreikantercut",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "src/**/*",
+      "plugins/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/ffmpeg-static/ffmpeg.exe",
+        "to": "ffmpeg.exe"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "Dreikantercut-Setup-${version}.${ext}"
+    }
+  }
+}

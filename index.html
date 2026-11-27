@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#151517" />
+  <meta name="description" content="Dreikantercut — 极简、高效、可扩展的开源视频剪辑器" />
+  <title>Dreikantercut 2.0</title>
+  <link rel="manifest" href="public/manifest.webmanifest" />
+  <link rel="stylesheet" href="src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header class="app-header">
+      <div class="brand" aria-label="Dreikantercut">
+        <span class="brand-mark"><i></i><i></i><i></i></span>
+        <span class="brand-name">Dreikantercut</span>
+        <span class="version">2.0</span>
+      </div>
+      <div class="project-title">
+        <input id="projectName" value="未命名工程" aria-label="工程名称" spellcheck="false" />
+        <span id="saveState" class="save-state">已保存</span>
+      </div>
+      <div class="header-actions">
+        <div class="history-actions">
+          <button class="icon-btn" id="undoBtn" title="撤销 (Ctrl+Z)" aria-label="撤销" disabled>
+            <svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h9a7 7 0 0 1 0 14h-2"/></svg>
+          </button>
+          <button class="icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z)" aria-label="重做" disabled>
+            <svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5m5 5h-9a7 7 0 0 0 0 14h2"/></svg>
+          </button>
+        </div>
+        <button class="command-trigger" id="commandPaletteBtn" title="命令面板 (Ctrl+K)"><span>⌘</span> 命令 <kbd>K</kbd></button>
+        <button class="btn ghost" id="projectMenuBtn">工程</button>
+        <button class="btn ghost" id="projectSettingsBtn">设置</button>
+        <button class="btn ghost" id="saveBtn">保存</button>
+        <button class="btn primary" id="exportBtn">
+          <svg viewBox="0 0 24 24"><path d="M12 16V3m0 0L7 8m5-5 5 5M5 14v6h14v-6"/></svg>
+          导出
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <nav class="side-tabs" role="tablist" aria-label="资源面板">
+          <button class="side-tab active" data-panel="media" role="tab" title="素材">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 9 5-3 5 4 4-3 4 3v10H3z"/></svg><span>素材</span>
+          </button>
+          <button class="side-tab" data-panel="text" role="tab" title="文字">
+            <svg viewBox="0 0 24 24"><path d="M5 6V4h14v2M12 4v16m-4 0h8"/></svg><span>文字</span>
+          </button>
+          <button class="side-tab" data-panel="audio" role="tab" title="音频">
+            <svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 8l11-2"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>音频</span>
+          </button>
+          <button class="side-tab" data-panel="filters" role="tab" title="滤镜">
+            <svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="6"/><circle cx="15" cy="15" r="6"/></svg><span>滤镜</span>
+          </button>
+          <button class="side-tab" data-panel="plugins" role="tab" title="插件">
+            <svg viewBox="0 0 24 24"><path d="M9 3v5m6-5v5M5 8h14v4a7 7 0 0 1-14 0zM12 19v3"/></svg><span>插件</span>
+          </button>
+        </nav>
+
+        <section class="side-panel active" id="panel-media" role="tabpanel">
+          <div class="panel-heading"><h2>项目素材</h2><button class="mini-btn" id="importMediaBtn">导入</button></div>
+          <label class="media-search"><span>⌕</span><input id="mediaSearch" placeholder="搜索素材…" aria-label="搜索素材" /><kbd>/</kbd></label>
+          <button class="dropzone" id="dropzone">
+            <svg viewBox="0 0 24 24"><path d="M12 16V3m0 0L7 8m5-5 5 5M4 15v5h16v-5"/></svg>
+            <strong>导入素材</strong>
+            <span>视频、图片、音频 · 可拖拽</span>
+          </button>
+          <div class="media-grid" id="mediaGrid"></div>
+        </section>
+
+        <section class="side-panel" id="panel-text" role="tabpanel">
+          <div class="panel-heading"><h2>文字样式</h2></div>
+          <div class="text-presets" id="textPresets">
+            <button class="text-preset" data-text="标题" data-size="72" data-weight="700">标题</button>
+            <button class="text-preset subtle" data-text="副标题" data-size="42" data-weight="400">副标题</button>
+            <button class="text-preset caption" data-text="说明文字" data-size="28" data-weight="500">说明文字</button>
+            <button class="text-preset lower-third" data-text="姓名 / 职位" data-size="30" data-weight="600">姓名条</button>
+          </div>
+          <button class="wide-btn" id="addTextBtn"><span>＋</span> 添加默认文字</button>
+          <p class="panel-hint">双击时间线中的文字层即可编辑内容。</p>
+        </section>
+
+        <section class="side-panel" id="panel-audio" role="tabpanel">
+          <div class="panel-heading"><h2>音频</h2></div>
+          <button class="audio-action" id="importAudioBtn">
+            <span class="audio-action-icon">♪</span><span><strong>导入音频</strong><small>MP3、WAV、M4A、OGG</small></span>
+          </button>
+          <button class="audio-action" id="recordAudioBtn">
+            <span class="audio-action-icon rec">●</span><span><strong>录制旁白</strong><small>使用麦克风录制</small></span>
+          </button>
+          <div class="panel-heading compact"><h3>音频素材</h3></div>
+          <div class="audio-list" id="audioList"></div>
+          <div class="panel-heading compact"><h3>混音器</h3></div>
+          <div class="mixer-list" id="mixerList"></div>
+        </section>
+
+        <section class="side-panel" id="panel-filters" role="tabpanel">
+          <div class="panel-heading"><h2>画面滤镜</h2><button class="mini-btn" id="clearFilterBtn">清除</button></div>
+          <div class="filter-grid" id="filterGrid"></div>
+          <p class="panel-hint">选中视频或图片素材后应用滤镜。</p>
+        </section>
+
+        <section class="side-panel" id="panel-plugins" role="tabpanel">
+          <div class="panel-heading"><h2>插件</h2><button class="mini-btn" id="installPluginBtn">安装</button></div>
+          <div class="plugin-list" id="pluginList"></div>
+          <button class="wide-btn" id="pluginDocsBtn">查看插件接口</button>
+        </section>
+      </aside>
+
+      <section class="preview-panel">
+        <div class="panel-bar">
+          <div class="panel-title">预览 <span id="previewQuality">适应</span></div>
+          <div class="preview-options">
+            <button class="icon-btn" id="gridGuideBtn" title="三分线" aria-label="三分线">▦</button>
+            <button class="icon-btn" id="safeGuideBtn" title="安全框" aria-label="安全框">□</button>
+            <button class="icon-btn" id="fitBtn" title="适应窗口">适应</button>
+            <button class="icon-btn" id="fullscreenBtn" title="全屏预览" aria-label="全屏预览">
+              <svg viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="preview-stage" id="previewStage">
+          <canvas id="previewCanvas" width="1280" height="720"></canvas>
+          <div class="preview-guides" id="previewGuides"><span class="grid-line v" style="left:33.333%"></span><span class="grid-line v" style="left:66.666%"></span><span class="grid-line h" style="top:33.333%"></span><span class="grid-line h" style="top:66.666%"></span><span class="safe-box"></span></div>
+          <div class="empty-preview" id="emptyPreview">
+            <div class="empty-mark"><i></i><i></i><i></i></div>
+            <h1>让素材开始说话</h1>
+            <p>导入视频、图片或音频，拖动到时间线即可开始剪辑。</p>
+            <button class="btn primary" id="emptyImportBtn">导入素材</button>
+            <span class="shortcut-hint">支持拖拽文件到窗口任意位置</span>
+          </div>
+          <div class="preview-badge" id="previewBadge">1920 × 1080 · 30 fps</div>
+        </div>
+        <div class="transport">
+          <div class="transport-left">
+            <button class="icon-btn" id="toStartBtn" title="跳到开头" aria-label="跳到开头"><svg viewBox="0 0 24 24"><path d="M6 5v14m12-14L8 12l10 7z"/></svg></button>
+            <button class="icon-btn" id="prevFrameBtn" title="上一帧" aria-label="上一帧"><svg viewBox="0 0 24 24"><path d="M15 6 9 12l6 6"/></svg></button>
+          </div>
+          <button class="play-btn" id="playBtn" title="播放 / 暂停 (空格)" aria-label="播放"><svg id="playIcon" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7z"/></svg></button>
+          <div class="transport-right">
+            <button class="icon-btn" id="nextFrameBtn" title="下一帧" aria-label="下一帧"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+            <button class="icon-btn" id="toEndBtn" title="跳到结尾" aria-label="跳到结尾"><svg viewBox="0 0 24 24"><path d="M18 5v14M6 5l10 7-10 7z"/></svg></button>
+          </div>
+          <div class="timecode"><span id="currentTime">00:00:00:00</span><span class="time-divider">/</span><span id="totalTime">00:00:00:00</span></div>
+          <button class="icon-btn" id="muteBtn" title="静音预览" aria-label="静音预览"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4zM15 9a5 5 0 0 1 0 6m3-9a9 9 0 0 1 0 12"/></svg></button>
+        </div>
+      </section>
+
+      <aside class="inspector">
+        <div class="panel-bar"><div class="panel-title">属性</div><button class="icon-btn" id="resetInspectorBtn" title="重置素材属性" aria-label="重置属性"><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5"/></svg></button></div>
+        <div id="inspectorContent" class="inspector-content">
+          <div class="inspector-empty"><span>◇</span><p>选择时间线中的素材<br/>查看并调整属性</p></div>
+        </div>
+      </aside>
+
+      <section class="timeline-panel">
+        <div class="timeline-toolbar">
+          <div class="tool-group">
+            <button class="tool-btn active" data-tool="select" title="选择工具 (V)"><svg viewBox="0 0 24 24"><path d="m5 3 14 10-7 1-3 7z"/></svg></button>
+            <button class="tool-btn" data-tool="razor" title="分割工具 (C)"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="m8 8 12 12M8 16 20 4"/></svg></button>
+          </div>
+          <span class="toolbar-divider"></span>
+          <button class="timeline-action" id="splitBtn"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 7h14M5 17h14"/></svg>分割</button>
+          <button class="timeline-action" id="duplicateBtn"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V4H4v12h4"/></svg>复制</button>
+          <button class="timeline-action danger" id="deleteBtn"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14"/></svg>删除</button>
+          <span class="toolbar-divider"></span>
+          <button class="timeline-action" id="snapBtn" title="吸附"><span class="snap-icon">⌁</span>吸附</button>
+          <button class="timeline-action" id="rippleBtn" title="波纹编辑"><span class="snap-icon">≈</span>波纹</button>
+          <button class="timeline-action" id="addMarkerBtn" title="添加标记 (M)"><span class="snap-icon">⚑</span>标记</button>
+          <button class="timeline-action" id="addTimelineTextBtn">＋ 文字</button>
+          <button class="timeline-action" id="addTrackBtn">＋ 轨道</button>
+          <div class="timeline-spacer"></div>
+          <span class="timeline-duration" id="timelineDuration">总时长 00:00</span>
+          <div class="zoom-control">
+            <button class="icon-btn" id="zoomOutBtn" aria-label="缩小时间线">−</button>
+            <input id="zoomRange" type="range" min="30" max="180" value="70" aria-label="时间线缩放" />
+            <button class="icon-btn" id="zoomInBtn" aria-label="放大时间线">＋</button>
+          </div>
+        </div>
+        <div class="timeline-body">
+          <div class="track-labels" id="trackLabels">
+            <div class="ruler-label">轨道</div>
+          </div>
+          <div class="timeline-scroll" id="timelineScroll">
+            <div class="timeline-content" id="timelineContent">
+              <div class="timeline-ruler" id="timelineRuler"></div>
+              <div id="timelineTracks"></div>
+              <div class="playhead" id="playhead"><span></span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <div><span class="status-dot"></span><span id="statusText">就绪</span></div>
+      <div class="status-right"><span id="mediaCount">0 个素材</span><span>Dreikantercut 开源版</span></div>
+    </footer>
+  </div>
+
+  <input id="fileInput" type="file" accept="video/*,audio/*,image/*" multiple hidden />
+  <input id="audioInput" type="file" accept="audio/*" multiple hidden />
+  <input id="projectInput" type="file" accept=".dkan,.json" hidden />
+  <input id="pluginManifestInput" type="file" accept=".json" hidden />
+  <input id="pluginScriptInput" type="file" accept=".js,.mjs" hidden />
+
+  <div class="modal-backdrop" id="exportModal" hidden>
+    <div class="modal export-modal">
+      <div class="modal-header"><div><span class="eyebrow">EXPORT</span><h2>导出视频</h2></div><button class="icon-btn modal-close" data-close="exportModal" aria-label="关闭">×</button></div>
+      <div class="export-preview"><canvas id="exportThumb" width="480" height="270"></canvas><div><strong id="exportProjectName">未命名工程</strong><span id="exportSummary">00:00 · 0 个片段</span></div></div>
+      <div class="export-presets" id="exportPresets">
+        <button data-preset="social">社交竖屏</button><button data-preset="youtube">YouTube 4K</button><button data-preset="web">Web 1080p</button><button data-preset="archive">高质量存档</button>
+      </div>
+      <div class="form-grid">
+        <label>分辨率<select id="exportResolution"><option value="1280x720">720p · 1280 × 720</option><option value="1920x1080">1080p · 1920 × 1080</option><option value="3840x2160">4K · 3840 × 2160</option><option value="1080x1920">竖屏 · 1080 × 1920</option><option value="720x1280">竖屏 · 720 × 1280</option></select></label>
+        <label>帧率<select id="exportFps"><option value="24">24 fps</option><option value="30" selected>30 fps</option><option value="60">60 fps</option></select></label>
+        <label>质量<select id="exportQuality"><option value="high">高质量</option><option value="medium" selected>均衡</option><option value="low">小体积</option></select></label>
+        <label>格式<select id="exportFormat"><option value="webm">WebM（通用）</option><option value="mp4" id="mp4Option">MP4（桌面端）</option></select></label>
+      </div>
+      <div class="export-note" id="exportNote">浏览器与移动端导出 WebM；Windows 桌面版在检测到 FFmpeg 时可导出 MP4。</div>
+      <div class="export-progress" id="exportProgressWrap" hidden><div class="progress-meta"><span id="exportStatus">正在导出…</span><span id="exportPercent">0%</span></div><div class="progress-track"><div id="exportProgressBar"></div></div></div>
+      <div class="modal-footer"><button class="btn ghost" id="cancelExportBtn">取消</button><button class="btn primary" id="startExportBtn">开始导出</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="projectModal" hidden>
+    <div class="modal small-modal">
+      <div class="modal-header"><div><span class="eyebrow">PROJECT</span><h2>工程</h2></div><button class="icon-btn modal-close" data-close="projectModal" aria-label="关闭">×</button></div>
+      <div class="project-menu">
+        <button id="newProjectBtn"><span>＋</span><div><strong>新建工程</strong><small>从空白项目开始</small></div></button>
+        <button id="saveProjectBtn"><span>↓</span><div><strong>保存工程</strong><small>下载 .dkan 工程文件</small></div></button>
+        <button id="openProjectBtn"><span>↑</span><div><strong>打开工程</strong><small>恢复剪辑与素材引用</small></div></button>
+        <button id="exportProjectBtn"><span>⇧</span><div><strong>导出工程副本</strong><small>创建可备份的项目文件</small></div></button>
+        <button id="recoverProjectBtn"><span>↺</span><div><strong>恢复历史版本</strong><small>从自动保存的 6 个版本中恢复</small></div></button>
+      </div>
+      <p class="panel-hint">工程文件保存剪辑数据；大型素材以本机路径引用，不会重复打包。</p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="pluginModal" hidden>
+    <div class="modal plugin-modal">
+      <div class="modal-header"><div><span class="eyebrow">PLUGIN SDK</span><h2>插件接口</h2></div><button class="icon-btn modal-close" data-close="pluginModal" aria-label="关闭">×</button></div>
+      <p>插件通过 <code>activate(api)</code> 接入。可注册命令、侧栏面板、菜单项，并监听剪辑与导出事件。</p>
+      <pre><code>export function activate(api) {
+  api.commands.register('hello', () =&gt; {
+    api.ui.toast('Hello from plugin');
+  });
+  api.timeline.onChange((project) =&gt; {
+    console.log(project.clips.length);
+  });
+  api.ui.registerPanel('hello', 'Hello', () =&gt; '&lt;p&gt;My panel&lt;/p&gt;');
+}</code></pre>
+      <div class="plugin-api-grid"><span>project.get()</span><span>project.update()</span><span>timeline.onChange()</span><span>media.onImport()</span><span>export.before()</span><span>ui.toast()</span></div>
+      <p class="panel-hint">安装时依次选择插件的 manifest.json 和 JavaScript 入口文件。</p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="recordModal" hidden>
+    <div class="modal small-modal">
+      <div class="modal-header"><div><span class="eyebrow">VOICE OVER</span><h2>录制旁白</h2></div><button class="icon-btn modal-close" data-close="recordModal" aria-label="关闭">×</button></div>
+      <div class="record-visual"><span></span><span></span><span></span><span></span><span></span><strong id="recordTime">00:00</strong></div>
+      <div class="modal-footer"><button class="btn ghost" id="stopRecordBtn">完成</button><button class="btn primary" id="startRecordBtn">开始录制</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal small-modal">
+      <div class="modal-header"><div><span class="eyebrow">PROJECT SETTINGS</span><h2>工程设置</h2></div><button class="icon-btn modal-close" data-close="settingsModal" aria-label="关闭">×</button></div>
+      <div class="settings-body">
+        <label class="field"><span>画面预设</span><select id="settingsResolution"><option value="1920x1080">横屏 FHD · 1920 × 1080</option><option value="1280x720">横屏 HD · 1280 × 720</option><option value="3840x2160">横屏 4K · 3840 × 2160</option><option value="1080x1920">竖屏 FHD · 1080 × 1920</option><option value="720x1280">竖屏 HD · 720 × 1280</option><option value="1080x1080">方形 · 1080 × 1080</option></select></label>
+        <div class="field-row">
+          <label class="field"><span>帧率</span><select id="settingsFps"><option value="23.976">23.976 fps</option><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="50">50 fps</option><option value="60">60 fps</option></select></label>
+          <label class="field"><span>背景色</span><input type="color" id="settingsBackground" value="#000000" /></label>
+        </div>
+        <label class="field"><span>主音量</span><input type="range" id="settingsMasterVolume" min="0" max="2" step="0.01" value="1" /></label>
+        <div class="settings-toggles">
+          <label><input type="checkbox" id="settingsThumbnails" checked /> 时间线显示缩略图</label>
+          <label><input type="checkbox" id="settingsSafeArea" /> 默认显示安全框</label>
+          <label><input type="checkbox" id="settingsGrid" /> 默认显示三分线</label>
+        </div>
+      </div>
+      <div class="modal-footer"><button class="btn ghost" data-close="settingsModal">取消</button><button class="btn primary" id="applySettingsBtn">应用设置</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="commandModal" hidden>
+    <div class="command-modal">
+      <div class="command-input-wrap"><span>⌕</span><input id="commandInput" placeholder="输入命令或搜索操作…" autocomplete="off" /><kbd>ESC</kbd></div>
+      <div class="command-results" id="commandResults"></div>
+      <div class="command-footer"><span>↑↓ 选择</span><span>Enter 执行</span><span>Esc 关闭</span></div>
+    </div>
+  </div>
+
+  <div class="context-menu" id="clipContextMenu" hidden>
+    <button data-context-action="split">分割 <kbd>S</kbd></button>
+    <button data-context-action="duplicate">复制 <kbd>Ctrl D</kbd></button>
+    <button data-context-action="ripple">波纹删除 <kbd>Shift Del</kbd></button>
+    <button data-context-action="delete">删除 <kbd>Del</kbd></button>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <div class="recording-indicator" id="recordingIndicator" hidden><span></span> 正在录制旁白</div>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
