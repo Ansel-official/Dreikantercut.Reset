@@ -24,7 +24,7 @@
     "dev": "node scripts/server.mjs",
     "build:web": "node scripts/prepare-web.mjs",
     "start": "electron .",
-    "build:win": "electron-builder --win nsis",
+    "build:win": "electron-builder --win nsis --publish never",
     "build:android": "cd android && gradlew assembleDebug",
     "android:open": "cd android && gradlew installDebug"
   },
