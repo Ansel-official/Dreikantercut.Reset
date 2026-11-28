@@ -1,4 +1,5 @@
 import { putMediaFile } from './db.js';
+import { effects } from './effects.js';
 import { escapeHtml, formatShortTime, icon, uid } from './utils.js';
 
 function detectKind(file) {
@@ -34,7 +35,24 @@ function probeMedia(src, kind) {
 }
 
 async function createThumbnails(src, kind) {
-  if (kind === 'image') return [src];
+  if (kind === 'image') {
+    return new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 320;
+        canvas.height = 180;
+        const ctx = canvas.getContext('2d');
+        const scale = Math.max(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight);
+        const dw = image.naturalWidth * scale;
+        const dh = image.naturalHeight * scale;
+        ctx.drawImage(image, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+        resolve([canvas.toDataURL('image/jpeg', .76)]);
+      };
+      image.onerror = () => resolve([]);
+      image.src = src;
+    });
+  }
   if (kind === 'audio') return [];
   return new Promise((resolve) => {
     const video = document.createElement('video');
@@ -163,7 +181,8 @@ export function createClipFromMedia(item, start = 0, track = item.kind === 'audi
     audioFadeOut: 0,
     transform: { x: 50, y: 50, scale: 1, rotation: 0 },
     color: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, vignette: 0 },
-    keyframes: {}
+    keyframes: {},
+    effects: []
   };
 }
 
@@ -186,7 +205,8 @@ export function createTextClip(state, text = '输入文字', options = {}) {
     label: 'purple',
     transform: { x: options.x ?? 50, y: options.y ?? 50, scale: 1, rotation: 0 },
     color: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, vignette: 0 },
-    keyframes: {}
+    keyframes: {},
+    effects: []
   };
   state.commit('添加文字', (project) => project.clips.push(clip));
   state.setSelected(clip.id);
@@ -237,4 +257,6 @@ export function renderFilters(state) {
   grid.querySelectorAll('.filter-card').forEach((button) => {
     button.classList.toggle('active', selected?.filter === button.dataset.filter);
   });
+  const effectRoot = document.getElementById('effectList');
+  effectRoot.innerHTML = effects.all().map((effect) => `<button class="effect-item" data-effect-type="${effect.id}" title="${escapeHtml(effect.category)}">＋ ${escapeHtml(effect.name)}</button>`).join('');
 }

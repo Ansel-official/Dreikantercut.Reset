@@ -97,7 +97,7 @@ function createWindow() {
     minHeight: 700,
     backgroundColor: '#101012',
     autoHideMenuBar: true,
-    title: 'Dreikantercut 2.0',
+    title: 'Dreikantercut 3.0',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -109,7 +109,7 @@ function createWindow() {
     { label: '工程', submenu: [{ label: '保存工程', accelerator: 'CmdOrCtrl+S', click: () => window.webContents.send('menu:action', 'save') }, { label: '导出视频', accelerator: 'CmdOrCtrl+E', click: () => window.webContents.send('menu:action', 'export') }, { type: 'separator' }, { role: 'quit' }] },
     { label: '编辑', submenu: [{ label: '撤销', accelerator: 'CmdOrCtrl+Z', click: () => window.webContents.send('menu:action', 'undo') }, { label: '重做', accelerator: 'CmdOrCtrl+Shift+Z', click: () => window.webContents.send('menu:action', 'redo') }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }] },
     { label: '视图', submenu: [{ role: 'reload' }, { role: 'toggleDevTools' }, { type: 'separator' }, { role: 'togglefullscreen' }] },
-    { label: '帮助', submenu: [{ label: 'Dreikantercut 2.0', enabled: false }] }
+    { label: '帮助', submenu: [{ label: 'Dreikantercut 3.0', enabled: false }] }
   ]);
   Menu.setApplicationMenu(menu);
   window.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });

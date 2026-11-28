@@ -88,8 +88,9 @@ export class Timeline {
   renderTrackLabels() {
     let videoCount = 0;
     let audioCount = 0;
+    let subtitleCount = 0;
     this.trackLabels.innerHTML = '<div class="ruler-label">轨道</div>' + this.tracks.map((track, index) => {
-      const prefix = track.kind === 'audio' ? `A${++audioCount}` : `V${++videoCount}`;
+      const prefix = track.kind === 'audio' ? `A${++audioCount}` : track.kind === 'subtitle' ? `S${++subtitleCount}` : `V${++videoCount}`;
       return `<div class="track-label ${track.kind}" style="height:${track.height || 58}px">
         <span>${prefix}</span><strong class="track-name">${escapeHtml(track.name)}</strong>
         <div class="track-controls">
@@ -132,7 +133,7 @@ export class Timeline {
     const filmstrip = clip.type === 'video' && media?.thumbnails?.length && this.state.project.settings?.showThumbnails !== false
       ? `<div class="clip-filmstrip">${media.thumbnails.map((thumb) => `<img src="${thumb}" alt="" />`).join('')}</div>` : '';
     const keyframes = Object.values(clip.keyframes || {}).flat().map((frame) => `<span class="keyframe-diamond" style="left:${frame.time * this.pxPerSecond}px"></span>`).join('');
-    return `<div class="timeline-clip ${clip.id === this.state.selectedId ? 'selected' : ''} label-${clip.label || 'none'}" data-id="${clip.id}" data-type="${clip.type}" style="left:${clip.start * this.pxPerSecond}px;width:${width}px" title="${escapeHtml(clip.name)} · ${clip.duration.toFixed(2)}s">
+    return `<div class="timeline-clip ${this.state.selectedIds.includes(clip.id) ? 'selected' : ''} label-${clip.label || 'none'}" data-id="${clip.id}" data-type="${clip.type}" style="left:${clip.start * this.pxPerSecond}px;width:${width}px" title="${escapeHtml(clip.name)} · ${clip.duration.toFixed(2)}s">
       ${filmstrip}
       <div class="clip-content">${icon(clip.type)}<span class="clip-name">${escapeHtml(clip.name)}</span></div>
       ${clip.type === 'audio' ? `<svg class="clip-wave" viewBox="0 0 300 18" preserveAspectRatio="none">${bars}</svg>` : ''}
@@ -180,6 +181,11 @@ export class Timeline {
     }
     const clip = this.state.project.clips.find((item) => item.id === clipElement.dataset.id);
     if (!clip) return;
+    if (event.shiftKey) {
+      this.state.setSelected(clip.id, true);
+      this.render();
+      return;
+    }
     if (this.tracks[clip.track]?.locked) return toast('轨道已锁定');
     if (this.state.tool === 'razor') { this.actions.splitClip(clip, this.timeFromEvent(event)); return; }
     event.preventDefault();

@@ -2,6 +2,24 @@
 
 本项目的主要变更记录。格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
+## [未发布]
+
+### 新增
+
+- WebCodecs 离线逐帧 H.264/AAC MP4 导出，内置 ISO BMFF 封装器，支持进度、取消与导出预检。
+- OfflineAudioContext 多轨离线混音、总线压缩、音量关键帧与淡入淡出；新增 WAV 混音导出。
+- PNG 当前帧静帧导出。
+- SRT 字幕导入/导出与独立字幕轨。
+- 24 个可叠加特效、12 种风格预设与 11 种转场；特效参数可在检查器调整。
+- RGB 波形、矢量示波器、编码能力诊断、80 步编辑历史面板。
+- Shift 多选与批量复制/删除。
+- 插件 SDK 3.0 特效注册接口。
+
+### 修复
+
+- 图片缩略图改为内嵌 data URL，避免刷新后旧 Blob URL 失效。
+- 图片离线解码增加超时与就绪检查，避免隐藏标签页导出卡死。
+
 ## [2.0.0] - 2026-11-27
 
 ### 新增
