@@ -19,6 +19,12 @@
 - 平台工程：Electron 桌面壳与 Android WebView 工程。
 - GitHub Actions：自动构建 Web 静态包、Windows 安装包与 Android debug APK。
 
+### 修复
+
+- Android 移除不必要的 AppCompat 依赖，解决 Kotlin Stdlib 重复类导致的 APK 构建失败。
+- Windows 打包直接使用 npm 安装的 Electron，关闭签名与 EXE 资源编辑，避免离线环境额外下载。
+- 提交 Gradle Wrapper 与 npm lockfile，提升三端构建可复现性。
+
 ### 说明
 
 - 工程文件保存剪辑数据与素材索引，不内嵌原始媒体文件。

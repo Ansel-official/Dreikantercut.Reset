@@ -64,11 +64,10 @@ npm run build:web
 
 ```bash
 cd android
-gradle wrapper
 ./gradlew assembleDebug
 ```
 
-Windows 下最后一条命令使用 `gradlew assembleDebug`。APK 输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。构建时 `syncWebAssets` 任务会把 Web 源码复制到 `android/app/src/main/assets/www`（生成目录，不提交）。
+Windows 下使用 `gradlew.bat assembleDebug`。APK 输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。构建时 `syncWebAssets` 任务会把 Web 源码复制到 `android/app/src/main/assets/www`（生成目录，不提交）。
 
 ## 快捷键
 
