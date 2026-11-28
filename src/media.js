@@ -62,7 +62,10 @@ async function createThumbnails(src, kind) {
       ctx.drawImage(video, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
       frames.push(canvas.toDataURL('image/jpeg', .68));
     };
-    video.onloadeddata = () => { video.currentTime = .05; };
+    video.onloadeddata = () => {
+      if (!video.videoWidth || !video.videoHeight) return finish();
+      video.currentTime = .05;
+    };
     video.onseeked = () => {
       capture();
       if (frames.length >= 6) return finish();

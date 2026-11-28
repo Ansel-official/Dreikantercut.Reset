@@ -249,6 +249,11 @@ function handleFiles(files) {
   state.setPlaying(false);
   setStatus('正在导入素材…');
   importFiles(state, list).then((imported) => {
+    if (!imported.length) {
+      toast('没有可导入的素材', 'error');
+      setStatus('就绪');
+      return;
+    }
     plugins?.callHook('media.import', imported);
     toast(`已导入 ${imported.length} 个素材`, 'success');
     setStatus('导入完成');
@@ -517,7 +522,6 @@ function bindUI() {
     });
   });
 
-  $('projectModal').querySelectorAll('button').forEach((button) => button.addEventListener('click', () => {}));
   $('newProjectBtn').addEventListener('click', newProject);
   $('saveProjectBtn').addEventListener('click', () => { actions.saveProject(); closeModal('projectModal'); });
   $('exportProjectBtn').addEventListener('click', () => { actions.saveProject(); closeModal('projectModal'); });
@@ -664,16 +668,26 @@ function applySettings() {
 }
 
 async function recoverProject() {
-  const recovery = JSON.parse(localStorage.getItem('dreikantercut.recovery') || '[]');
-  if (!recovery.length) return toast('暂无历史版本');
+  let recovery;
+  try {
+    recovery = JSON.parse(localStorage.getItem('dreikantercut.recovery') || '[]');
+  } catch {
+    return toast('历史版本数据损坏，无法恢复', 'error');
+  }
+  if (!Array.isArray(recovery) || !recovery.length || !recovery[0]?.project) return toast('暂无历史版本');
   const latest = recovery[0];
   if (!confirm(`恢复到 ${new Date(latest.savedAt).toLocaleString()} 的版本？当前未导出修改将被替换。`)) return;
-  const hydrated = await hydrateProject(latest.project);
-  state.restore(hydrated);
-  state.setSelected(null);
-  state.setPlayhead(0);
-  closeModal('projectModal');
-  toast('已恢复历史版本', 'success');
+  try {
+    const hydrated = await hydrateProject(latest.project);
+    state.restore(hydrated);
+    state.setSelected(null);
+    state.setPlayhead(0);
+    closeModal('projectModal');
+    toast('已恢复历史版本', 'success');
+  } catch (error) {
+    console.error(error);
+    toast(`恢复历史版本失败：${error.message}`, 'error');
+  }
 }
 
 let commandIndex = 0;

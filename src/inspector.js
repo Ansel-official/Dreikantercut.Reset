@@ -159,7 +159,8 @@ export class Inspector {
   }
 
   range(prop, label, value, min, max, step, suffix, keyframe = false) {
-    const display = suffix === '%' ? Math.round(value * 100) : Number(value).toFixed(step < .1 ? 2 : step < 1 ? 1 : 0);
+    const percentScaled = ['opacity', 'volume'].includes(prop);
+    const display = suffix === '%' && percentScaled ? Math.round(value * 100) : Number(value).toFixed(step < .1 ? 2 : step < 1 ? 1 : 0);
     return `<div class="range-row"><span>${label}${keyframe ? ' <button class="inline-keyframe" data-keyframe="${prop}" title="添加关键帧">◆</button>' : ''}</span><input type="range" data-prop="${prop}" min="${min}" max="${max}" step="${step}" value="${value}" /><output>${display}${suffix}</output></div>`;
   }
 
@@ -175,7 +176,9 @@ export class Inspector {
     if (output) {
       const suffix = prop === 'transform.scale' ? '×' : prop === 'transform.rotation' ? '°' : ['opacity', 'volume', 'transform.x', 'transform.y'].includes(prop) ? '%' : '';
       const value = Number(input.value);
-      output.textContent = `${suffix === '%' ? Math.round(value * 100) : value.toFixed(input.step && Number(input.step) < .1 ? 2 : 0)}${suffix}`;
+      const percentScaled = ['opacity', 'volume'].includes(prop);
+      const step = Number(input.step) || 1;
+      output.textContent = `${suffix === '%' && percentScaled ? Math.round(value * 100) : value.toFixed(step < .1 ? 2 : step < 1 ? 1 : 0)}${suffix}`;
     }
     this.state.mutateLive(() => {});
   }
