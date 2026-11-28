@@ -10,12 +10,12 @@
   "main": "electron/main.cjs",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Ansel-official/Dreikantercut.R.git"
+    "url": "git+https://github.com/Ansel-official/Dreikantercut.Reset.git"
   },
   "bugs": {
-    "url": "https://github.com/Ansel-official/Dreikantercut.R/issues"
+    "url": "https://github.com/Ansel-official/Dreikantercut.Reset/issues"
   },
-  "homepage": "https://github.com/Ansel-official/Dreikantercut.R#readme",
+  "homepage": "https://github.com/Ansel-official/Dreikantercut.Reset#readme",
   "engines": {
     "node": ">=20"
   },
