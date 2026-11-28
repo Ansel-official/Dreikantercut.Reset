@@ -46,14 +46,14 @@ function startStaticServer() {
 }
 
 function getFfmpegPath() {
+  try {
+    const bundled = require('ffmpeg-static');
+    if (bundled) return Promise.resolve(bundled.replace(/app\.asar([\\/])/g, 'app.asar.unpacked$1'));
+  } catch {}
   if (app.isPackaged) {
     const bundled = path.join(process.resourcesPath, 'ffmpeg.exe');
     return fs.access(bundled).then(() => bundled).catch(() => null);
   }
-  try {
-    const bundled = require('ffmpeg-static');
-    if (bundled) return Promise.resolve(bundled);
-  } catch {}
   return Promise.resolve(null);
 }
 
