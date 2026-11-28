@@ -1,49 +1,66 @@
 # Dreikantercut 2.0
 
-面向专业创作流程的开源视频剪辑器。极简界面、可扩展插件架构，同一套核心支持 Windows、Android 与浏览器。
+Dreikantercut 是一个面向专业创作流程的开源视频剪辑器。浏览器即可运行，同一套 Web 核心可打包为 Windows 桌面端与 Android 应用；界面极简，支持多轨时间线、关键帧、调色、文字与插件扩展。
 
-## V2.0 专业能力
+当前源码版本：**2.0.0**（MIT License）。
 
-- 动态多轨时间线：视频、叠加、音频轨道，静音/独奏/隐藏/锁定
-- 素材搜索、视频六帧缩略图、真实音频波形、拖拽添加
-- 分割、复制、删除、边缘修剪、波纹删除、Alt 插入移动
-- 章节标记、标记导航、吸附、时间线缩放
-- 变换关键帧：位置、缩放、旋转、不透明度、音量与缓动
-- 专业调色：曝光、对比度、饱和度、色温、色调、暗角
-- 文字样式、描边、淡入淡出/黑场/推进/滑入转场
-- 音频混音器、轨道音量、主输出、关键帧音量、淡入淡出
-- 工程设置、三分线、安全框、导出预设
-- 命令面板、快捷键、6 版自动恢复历史
-- 插件 SDK 2.0：命令、面板、菜单、事件、存储、时间线与导出钩子
-- WebM 完整渲染导出；Windows 桌面端完整渲染后转码 MP4，保留全部特效与关键帧
+## 功能
 
-## 本地运行
+- **多轨时间线**：视频、叠加、音频轨道，支持静音、独奏、隐藏、锁定、吸附、缩放与章节标记。
+- **素材**：拖拽导入视频、图片、音频，素材搜索，视频最多 6 帧缩略图，真实音频波形。
+- **剪辑**：分割、复制、删除、边缘修剪、波纹删除；拖动时按住 Alt 插入并推开同轨片段。
+- **关键帧**：位置、缩放、旋转、不透明度、音量，使用 easeInOut 缓动。
+- **画面**：8 种画面滤镜；曝光、对比度、饱和度、色温、色调、暗角；文字样式与描边；淡入淡出 / 黑场 / 推进 / 滑入转场。
+- **音频**：混音器、主输出、轨道音量、片段音量与淡入淡出、旁白录制。
+- **工程**：工程设置、三分线、安全框、6 版自动恢复历史、`.dkan` 工程导入导出。
+- **导出**：浏览器与 Android 导出 WebM；Windows 桌面端检测到 FFmpeg 时转码 MP4。
+- **扩展**：插件 SDK 2.0，提供命令、面板、菜单、事件、存储、时间线与导出钩子。
 
-需要 Node.js 20 或更高版本。
+## 快速开始
 
-```bash
-npm install
-npm run dev
-```
+需要 Node.js 20 或更高版本。仅本地预览不需要安装 npm 依赖。
 
-打开 `http://127.0.0.1:5173`。零依赖预览：
+### 浏览器 / 本地离线运行
 
 ```bash
 node scripts/server.mjs
 ```
 
-## 构建 Windows EXE
+打开 <http://127.0.0.1:5173>。可通过 `PORT` 环境变量修改端口；`npm run dev` 与上面命令等价。
+
+> **关于双击 `index.html`**：编辑器使用原生 ES Module。直接以 `file://` 打开时，主流浏览器会因模块 CORS 策略拒绝加载 `src/main.js`，页面只有静态外壳、功能不会启动。请使用上面的零依赖本地服务器（无需联网）离线运行。
+
+### Windows 桌面端（开发模式）
+
+```bash
+npm install
+npm start
+```
+
+`npm install` 会安装 Electron 与 `ffmpeg-static`；MP4 转码依赖后者提供的 FFmpeg 可执行文件。
+
+### 构建 Windows 安装包
 
 ```bash
 npm install
 npm run build:win
 ```
 
-安装包输出到 `release/`。Electron 会打包 FFmpeg，用于将完整渲染结果转码为 MP4。
+安装包输出到 `release/Dreikantercut-Setup-2.0.0.exe`。需在 Windows 上构建；electron-builder 会把 `ffmpeg.exe` 一并打包。
 
-## 构建 Android APK
+## 构建
 
-需要 JDK 17、Android SDK 34 与 Gradle 8.7+。使用 Android Studio 打开 `android/`，或执行：
+### Web 静态包
+
+```bash
+npm run build:web
+```
+
+输出 `dist/`，包含 `index.html`、`src/`、`plugins/` 与 `public/`，可直接部署到任意静态站点。
+
+### Android APK
+
+需要 JDK 17、Android SDK 34 与 Gradle 8.7+：
 
 ```bash
 cd android
@@ -51,13 +68,49 @@ gradle wrapper
 ./gradlew assembleDebug
 ```
 
-APK 输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。Gradle 会自动同步 Web 源码到 `assets/www`。
+Windows 下最后一条命令使用 `gradlew assembleDebug`。APK 输出到 `android/app/build/outputs/apk/debug/app-debug.apk`。构建时 `syncWebAssets` 任务会把 Web 源码复制到 `android/app/src/main/assets/www`（生成目录，不提交）。
 
-Android 壳支持文件选择、麦克风权限、旁白录制、下载目录导出与本地工程恢复。
+## 快捷键
 
-## 自动构建
+| 操作 | 快捷键 |
+| --- | --- |
+| 播放 / 暂停 | `Space` |
+| 分割 | `S` |
+| 选择 / 剃刀工具 | `V` / `C` |
+| 复制片段 | `Ctrl/⌘ + D` |
+| 删除 / 波纹删除 | `Delete` 或 `Backspace` / `Shift + Delete` |
+| 添加标记 | `M` |
+| 上一个 / 下一个标记 | `[` / `]` |
+| 撤销 / 重做 | `Ctrl/⌘ + Z` / `Ctrl/⌘ + Shift + Z`（或 `Ctrl + Y`） |
+| 保存工程 | `Ctrl/⌘ + S` |
+| 命令面板 | `Ctrl/⌘ + K` |
+| 逐帧步进 | `←` / `→` |
+| 跳到开头 / 结尾 | `Home` / `End` |
+| 导出视频（仅 Electron 菜单） | `Ctrl/⌘ + E` |
 
-GitHub Actions 会在推送与 Pull Request 时自动构建 Web、Windows EXE 和 Android APK，并在 Artifacts 中提供下载。
+拖动片段时按住 `Alt` 可插入并推开同轨片段。
+
+## 目录结构
+
+```text
+index.html                 编辑器入口
+src/                       编辑器核心：状态、时间线、渲染、属性面板、导出、插件运行时、样式
+electron/                  Windows 桌面壳（main.cjs）与 preload
+android/                   Android WebView 原生工程（Gradle）
+plugins/sample-text-stamp/ 内置插件示例
+public/                    PWA 清单与应用图标
+scripts/                   本地预览、Web 构建与语法检查脚本
+.github/workflows/         GitHub Actions 构建工作流
+```
+
+`src/main.js` 负责启动与事件绑定，`src/state.js` 管理工程状态、撤销栈与自动保存，`src/renderer.js` 负责 Canvas 画面合成，`src/exporter.js` 通过 MediaRecorder 录制 WebM。
+
+## 工程文件与数据
+
+- `.dkan` 工程文件是 JSON，保存工程设置、剪辑数据、素材索引、缩略图与波形缓存，不内嵌原始媒体文件。
+- 原始素材存放在浏览器 / Electron 的 IndexedDB 中；换设备打开工程时无法自动找回原文件，需要重新导入素材。
+- Electron 桌面端固定使用 `127.0.0.1:4137` 的本地服务，以保证 IndexedDB 与 localStorage 在重启后仍可访问；可用 `DREIKANTERCUT_PORT` 环境变量覆盖。
+- 旧版工程会在打开时自动升级为 V2 数据模型。
 
 ## 插件开发
 
@@ -82,36 +135,18 @@ export function activate(api) {
 }
 ```
 
-在左侧「插件」面板点击“安装”，依次选择清单与入口文件。内置示例位于 `plugins/sample-text-stamp/`。
+在左侧「插件」面板点击「安装」，依次选择清单与入口文件。完整接口可在应用内「插件 → 查看插件接口」查看；内置示例位于 `plugins/sample-text-stamp/`。
 
-## 快捷键
+## 持续集成与发布
 
-| 操作 | 快捷键 |
-| --- | --- |
-| 播放 / 暂停 | Space |
-| 分割 | S |
-| 选择 /  razor 工具 | V / C |
-| 复制 | Ctrl/⌘ + D |
-| 删除 / 波纹删除 | Delete / Shift + Delete |
-| 添加标记 | M |
-| 上一个 / 下一个标记 | [ / ] |
-| 撤销 / 重做 | Ctrl/⌘ + Z / Ctrl/⌘ + Shift + Z |
-| 保存工程 | Ctrl/⌘ + S |
-| 命令面板 | Ctrl/⌘ + K |
-| 逐帧步进 | ← / → |
+`.github/workflows/build.yml` 在推送到 `main`、向 `main` 提交 Pull Request 或手动触发时运行三个任务：
 
-## 项目结构
+- `web`：执行 `npm run check` 语法校验并构建 `dist/`
+- `windows`：构建 NSIS 安装包
+- `android`：构建 debug APK
 
-- `src/`：编辑器核心、渲染、时间线、关键帧、导出与插件运行时
-- `electron/`：Windows 桌面壳与 MP4 转码
-- `android/`：Android WebView 原生工程
-- `plugins/`：内置插件示例
-- `public/`：应用图标与 PWA 清单
-- `scripts/`：本地预览与 Web 构建脚本
+构建产物通过 Actions Artifacts 提供下载。当前工作流不会自动创建 GitHub Release；正式发布时请从对应 run 下载产物后手动发布。
 
-## 说明
+## 许可
 
-- 工程文件保存剪辑数据与素材索引，大型素材不会重复写入工程文件。
-- Web 与 Android 导出格式为 WebM；Windows 桌面版使用 FFmpeg 转码 MP4。
-- V1 工程打开时会自动升级为 V2 数据模型。
-- 当前交付为完整源码与平台工程。生成 EXE/APK 需要对应平台的构建工具链。
+本项目采用 [MIT License](LICENSE)。
