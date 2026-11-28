@@ -1,4 +1,5 @@
 import { escapeHtml, uid } from './utils.js';
+import { effects } from './effects.js';
 
 export class PluginManager {
   constructor({ state, actions, toast }) {
@@ -56,7 +57,7 @@ export class PluginManager {
   createApi(plugin) {
     const namespace = `dreikantercut.plugin.${plugin.manifest.id}`;
     return {
-      version: '2.0',
+      version: '3.0',
       project: {
         get: () => structuredClone(this.state.project),
         update: (mutator) => this.state.commit('插件更新工程', (project) => mutator(project)),
@@ -92,6 +93,11 @@ export class PluginManager {
       events: {
         on: (event, handler) => this.on(event, handler),
         emit: (event, payload) => this.callHook(event, payload)
+      },
+      effects: {
+        register: (definition) => { const result = effects.register({ ...definition, plugin: plugin.manifest.name }); document.dispatchEvent(new CustomEvent('effects-change')); return result; },
+        unregister: (id) => { effects.unregister(id); document.dispatchEvent(new CustomEvent('effects-change')); },
+        list: () => effects.all()
       },
       ui: {
         toast: (message, type) => this.toast(message, type),

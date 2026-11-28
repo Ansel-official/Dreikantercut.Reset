@@ -1,4 +1,5 @@
 import { FILTERS } from './state.js';
+import { effects, effectParams } from './effects.js';
 import { escapeHtml, icon } from './utils.js';
 
 const KEYFRAME_PROPERTIES = [
@@ -32,6 +33,26 @@ export class Inspector {
     this.root.addEventListener('change', (event) => this.onChange(event));
     this.root.addEventListener('input', (event) => this.onInput(event));
     this.root.addEventListener('click', (event) => {
+      const toggle = event.target.closest('[data-effect-toggle]');
+      if (toggle) {
+        const clip = this.state.selectedClip;
+        if (!clip) return;
+        this.state.commit('切换特效', (project) => {
+          const target = project.clips.find((item) => item.id === clip.id);
+          const fx = target.effects?.find((item) => item.id === toggle.dataset.effectToggle);
+          if (fx) fx.enabled = !fx.enabled;
+        });
+        return;
+      }
+      const remove = event.target.closest('[data-effect-remove]');
+      if (remove) {
+        const clip = this.state.selectedClip;
+        this.state.commit('移除特效', (project) => {
+          const target = project.clips.find((item) => item.id === clip.id);
+          target.effects = target.effects.filter((fx) => fx.id !== remove.dataset.effectRemove);
+        });
+        return;
+      }
       const add = event.target.closest('[data-keyframe]');
       if (add) return this.actions.addKeyframe?.(add.dataset.keyframe);
       const clear = event.target.closest('[data-clear-keyframes]');
@@ -62,16 +83,17 @@ export class Inspector {
           <label class="field"><span>时长（秒）</span><input type="number" min="0.2" step="0.01" data-prop="duration" value="${clip.duration.toFixed(2)}" /></label>
         </div>
         <div class="field-row">
-          <label class="field"><span>轨道</span><select data-prop="track">${this.state.project.tracks.map((track, index) => ({ track, index })).filter(({ track }) => track.kind === (isAudio ? 'audio' : 'video')).map(({ track, index }) => `<option value="${index}" ${clip.track === index ? 'selected' : ''}>${escapeHtml(track.name)}</option>`).join('')}</select></label>
+          <label class="field"><span>轨道</span><select data-prop="track">${this.state.project.tracks.map((track, index) => ({ track, index })).filter(({ track }) => isAudio ? track.kind === 'audio' : isText ? (track.kind === 'video' || track.kind === 'subtitle') : track.kind === 'video').map(({ track, index }) => `<option value="${index}" ${clip.track === index ? 'selected' : ''}>${escapeHtml(track.name)}</option>`).join('')}</select></label>
           <label class="field"><span>标签颜色</span><select data-prop="label">${[['none','无'],['red','红'],['orange','橙'],['yellow','黄'],['green','绿'],['blue','蓝'],['purple','紫']].map(([id,name]) => `<option value="${id}" ${clip.label === id ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
         </div>
       </section>
       ${isVisual ? this.transformSection(clip) : ''}
       ${isText ? this.textSection(clip) : this.mediaSection(clip)}
       ${isVisual && !isText ? this.colorSection(clip) : ''}
+      ${isVisual ? this.effectSection(clip) : ''}
       <section class="inspector-section">
         <h3>动画与混合</h3>
-        <label class="field"><span>转场</span><select data-prop="transition"><option value="none" ${clip.transition !== 'fade' && clip.transition !== 'dip' && clip.transition !== 'zoom' && clip.transition !== 'slide' ? 'selected' : ''}>无</option><option value="fade" ${clip.transition === 'fade' ? 'selected' : ''}>淡入淡出</option><option value="dip" ${clip.transition === 'dip' ? 'selected' : ''}>黑场过渡</option><option value="zoom" ${clip.transition === 'zoom' ? 'selected' : ''}>推进</option><option value="slide" ${clip.transition === 'slide' ? 'selected' : ''}>滑入</option></select></label>
+        <label class="field"><span>转场</span><select data-prop="transition"><option value="none" ${!['fade','dip','dipwhite','zoom','slide','push','wipeL','wipeR','wipeUp','wipeDown','blur'].includes(clip.transition) ? 'selected' : ''}>无</option><option value="fade" ${clip.transition === 'fade' ? 'selected' : ''}>淡入淡出</option><option value="dip" ${clip.transition === 'dip' ? 'selected' : ''}>黑场过渡</option><option value="dipwhite" ${clip.transition === 'dipwhite' ? 'selected' : ''}>白场过渡</option><option value="zoom" ${clip.transition === 'zoom' ? 'selected' : ''}>推进</option><option value="slide" ${clip.transition === 'slide' ? 'selected' : ''}>滑入</option><option value="push" ${clip.transition === 'push' ? 'selected' : ''}>推入</option><option value="wipeL" ${clip.transition === 'wipeL' ? 'selected' : ''}>擦除 →</option><option value="wipeR" ${clip.transition === 'wipeR' ? 'selected' : ''}>擦除 ←</option><option value="wipeUp" ${clip.transition === 'wipeUp' ? 'selected' : ''}>擦除 ↑</option><option value="wipeDown" ${clip.transition === 'wipeDown' ? 'selected' : ''}>擦除 ↓</option><option value="blur" ${clip.transition === 'blur' ? 'selected' : ''}>模糊聚焦</option></select></label>
         ${isVisual ? this.range('opacity', '不透明度', clip.opacity ?? 1, 0, 1, .01, '%', true) : ''}
       </section>
       ${!isText && !isAudio ? this.audioSection(clip) : ''}
@@ -140,6 +162,21 @@ export class Inspector {
     </section>`;
   }
 
+  effectSection(clip) {
+    const list = clip.effects || [];
+    if (!list.length) return '<section class="inspector-section"><h3>特效栈</h3><div class="inspector-note">从左侧“滤镜”面板添加特效，可叠加并调整参数。</div></section>';
+    return `<section class="inspector-section"><h3>特效栈</h3><div class="effect-stack">${list.map((fx) => {
+      const def = effects.get(fx.type);
+      const params = effectParams(fx);
+      return `<div class="effect-instance">
+        <div class="effect-instance-head"><strong>${escapeHtml(def?.name || fx.type)}</strong><button data-effect-toggle="${fx.id}" title="启停">${fx.enabled === false ? '○' : '●'}</button><button data-effect-remove="${fx.id}" title="移除">×</button></div>
+        ${(def?.params || []).map((param) => param.type === 'select'
+          ? `<label class="field"><span>${escapeHtml(param.label)}</span><select data-effect-id="${fx.id}" data-effect-param="${param.key}">${param.options.map((option) => `<option value="${option.value}" ${params[param.key] === option.value ? 'selected' : ''}>${escapeHtml(option.label)}</option>`).join('')}</select></label>`
+          : `<label class="effect-param"><span>${escapeHtml(param.label)}</span><input type="range" data-effect-id="${fx.id}" data-effect-param="${param.key}" min="${param.min}" max="${param.max}" step="${param.step}" value="${params[param.key]}" /><output>${params[param.key]}</output></label>`).join('')}
+      </div>`;
+    }).join('')}</div></section>`;
+  }
+
   audioSection(clip) {
     return `<section class="inspector-section">
       <h3>音频</h3>
@@ -166,6 +203,20 @@ export class Inspector {
 
   onInput(event) {
     const input = event.target;
+    if (input.dataset.effectParam) {
+      const clip = this.state.selectedClip;
+      if (!clip) return;
+      this.state.beginTransaction();
+      const fx = clip.effects?.find((item) => item.id === input.dataset.effectId);
+      if (fx) {
+        fx.params ||= {};
+        fx.params[input.dataset.effectParam] = input.tagName === 'SELECT' ? input.value : Number(input.value);
+        const output = input.parentElement.querySelector('output');
+        if (output) output.textContent = input.tagName === 'SELECT' ? input.value : Number(input.value).toFixed(Number(input.step) < .1 ? 2 : 0);
+      }
+      this.state.mutateLive(() => {});
+      return;
+    }
     const prop = input.dataset.prop;
     if (!prop || !['range', 'color'].includes(input.type)) return;
     const clip = this.state.selectedClip;
@@ -185,6 +236,7 @@ export class Inspector {
 
   onChange(event) {
     const input = event.target;
+    if (input.dataset.effectParam) { this.state.endTransaction('调整特效参数'); return; }
     const prop = input.dataset.prop;
     if (!prop || !this.state.selectedClip) return;
     if (input.type === 'range' || input.type === 'color') { this.state.endTransaction(`调整${prop}`); return; }

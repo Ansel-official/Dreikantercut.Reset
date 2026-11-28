@@ -6,6 +6,9 @@ import { createClipFromMedia, createTextClip, importFiles, renderFilters, render
 import { exportVideo } from './exporter.js';
 import { PluginManager } from './plugins.js';
 import { getMediaFile } from './db.js';
+import { cuesFromProject, formatSRT, parseSRT } from './subs.js';
+import { effects } from './effects.js';
+import { drawVectorscope, drawWaveform } from './scopes.js';
 import { clamp, downloadBlob, downloadJson, escapeHtml, formatShortTime, formatTime, safeFileName, uid } from './utils.js';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +26,7 @@ let recordChunks = [];
 let recordStream = null;
 let recordTimer = null;
 let recordStartedAt = 0;
+let lastScopeUpdate = 0;
 
 function toast(message, type = '') {
   const element = document.createElement('div');
@@ -50,8 +54,13 @@ async function hydrateProject(project) {
   let missing = 0;
   for (const item of project.media || []) {
     const file = await getMediaFile(item.fileId || item.id);
-    if (file) media.push({ ...item, src: URL.createObjectURL(file) });
-    else { media.push({ ...item, src: '' }); missing += 1; }
+    if (file) media.push({
+      ...item,
+      src: URL.createObjectURL(file),
+      thumbnail: item.thumbnail?.startsWith('blob:') ? '' : item.thumbnail || '',
+      thumbnails: (item.thumbnails || []).filter((thumb) => !thumb.startsWith('blob:'))
+    });
+    else { media.push({ ...item, src: '', thumbnail: item.thumbnail?.startsWith('blob:') ? '' : item.thumbnail || '', thumbnails: (item.thumbnails || []).filter((thumb) => !thumb.startsWith('blob:')) }); missing += 1; }
   }
   const mediaMap = new Map(media.map((item) => [item.id, item]));
   const clips = (project.clips || []).map((clip) => ({ ...clip, src: clip.fileId ? mediaMap.get(clip.fileId)?.src || '' : clip.src || '' }));
@@ -119,20 +128,23 @@ const actions = {
     toast('已分割', 'success');
   },
   duplicateSelected: () => {
-    const clip = state.selectedClip;
-    if (!clip) return toast('先选择素材');
-    const copy = { ...structuredClone(clip), id: uid('clip'), start: clip.start + clip.duration, name: `${clip.name} 副本` };
-    state.commit('复制素材', (project) => project.clips.push(copy));
-    state.setSelected(copy.id);
+    const clips = state.selectedIds.length ? state.project.clips.filter((clip) => state.selectedIds.includes(clip.id)) : state.selectedClip ? [state.selectedClip] : [];
+    if (!clips.length) return toast('先选择素材');
+    const copies = clips.map((clip, index) => ({ ...structuredClone(clip), id: uid('clip'), start: clip.start + clip.duration + index * .001, name: `${clip.name} 副本` }));
+    state.commit('复制素材', (project) => project.clips.push(...copies));
+    state.setSelected(copies[0].id);
   },
   deleteSelected: (ripple = false) => {
-    const clip = state.selectedClip;
-    if (!clip) return toast('先选择素材');
+    const clips = state.selectedIds.length ? state.project.clips.filter((clip) => state.selectedIds.includes(clip.id)) : state.selectedClip ? [state.selectedClip] : [];
+    if (!clips.length) return toast('先选择素材');
     state.commit(ripple || state.ripple ? '波纹删除' : '删除素材', (project) => {
-      project.clips = project.clips.filter((item) => item.id !== clip.id);
+      const ids = new Set(clips.map((clip) => clip.id));
+      project.clips = project.clips.filter((item) => !ids.has(item.id));
       if (ripple || state.ripple) {
-        for (const item of project.clips) {
-          if (item.track === clip.track && item.start >= clip.start + clip.duration - .001) item.start -= clip.duration;
+        for (const removed of clips) {
+          for (const item of project.clips) {
+            if (item.track === removed.track && item.start >= removed.start + removed.duration - .001) item.start -= removed.duration;
+          }
         }
       }
     });
@@ -208,6 +220,48 @@ const actions = {
       field?.select();
     }, 30);
   },
+  importSrt: async (file) => {
+    try {
+      const cues = parseSRT(await file.text());
+      if (!cues.length) return toast('SRT 中没有有效字幕', 'error');
+      state.commit('导入 SRT 字幕', (project) => {
+        let trackIndex = project.tracks.findIndex((track) => track.kind === 'subtitle');
+        if (trackIndex < 0) {
+          project.tracks.push({ id: uid('track'), name: '字幕', kind: 'subtitle', muted: false, hidden: false, locked: false, solo: false, volume: 1, height: 58 });
+          trackIndex = project.tracks.length - 1;
+        }
+        for (const [index, cue] of cues.entries()) {
+          project.clips.push({
+            id: uid('clip'), type: 'text', name: `字幕 ${index + 1}`, track: trackIndex,
+            start: cue.start, duration: cue.end - cue.start, text: cue.text,
+            fontSize: 42, fontWeight: 500, textColor: '#ffffff', x: 50, y: 86,
+            opacity: 1, transition: 'fade', subtitle: true, label: 'blue',
+            transform: { x: 50, y: 86, scale: 1, rotation: 0 },
+            color: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, vignette: 0 }, keyframes: {}, effects: []
+          });
+        }
+      });
+      toast(`已导入 ${cues.length} 条字幕`, 'success');
+    } catch (error) { toast(`SRT 导入失败：${error.message}`, 'error'); }
+  },
+  exportSrt: () => {
+    const cues = cuesFromProject(state.project);
+    if (!cues.length) return toast('没有可导出的文字字幕');
+    downloadBlob(new Blob([formatSRT(cues)], { type: 'application/x-subrip;charset=utf-8' }), `${safeFileName(state.project.name)}.srt`);
+    toast('字幕已导出', 'success');
+  },
+  addEffect: (type) => {
+    const clip = state.selectedClip;
+    if (!clip || !['video', 'image'].includes(clip.type)) return toast('请选择视频或图片素材');
+    const instance = effects.make(type);
+    if (!instance) return;
+    state.commit('添加特效', (project) => {
+      const target = project.clips.find((item) => item.id === clip.id);
+      target.effects ||= [];
+      target.effects.push(instance);
+    });
+    toast(`已添加${effects.get(type)?.name || '特效'}`, 'success');
+  },
   saveProject: () => {
     downloadJson(serializableProject(), `${safeFileName(state.project.name)}.dkan`);
     toast('工程已保存', 'success');
@@ -228,7 +282,8 @@ function updateGuides() {
 }
 
 function handleProjectChange() {
-  if (state.selectedId && !state.project.clips.some((clip) => clip.id === state.selectedId)) state.selectedId = null;
+  state.selectedIds = state.selectedIds.filter((id) => state.project.clips.some((clip) => clip.id === id));
+  if (state.selectedId && !state.project.clips.some((clip) => clip.id === state.selectedId)) state.setSelected(null);
   $('projectName').value = state.project.name;
   $('emptyPreview').hidden = state.project.clips.length > 0;
   canvas.width = state.project.width;
@@ -284,20 +339,21 @@ function openExport() {
 
 async function startExport() {
   if (exporting) return;
-  exporting = true;
-  exportController = new AbortController();
   const [width, height] = $('exportResolution').value.split('x').map(Number);
   const options = {
     width,
     height,
     fps: Number($('exportFps').value),
     quality: $('exportQuality').value,
-    format: $('exportFormat').value
+    format: $('exportFormat').value,
+    time: state.playhead
   };
-  if (options.format === 'mp4' && !window.dreikantercut?.transcodeMp4) {
-    options.format = 'webm';
-    toast('当前环境未检测到 FFmpeg，已切换为 WebM', 'error');
-  }
+  const missing = state.project.media.filter((item) => !item.src).length;
+  if (missing && !confirm(`${missing} 个素材缺失，导出画面/声音可能不完整。仍要继续吗？`)) return;
+  if (state.project.duration > 600 && !confirm('工程超过 10 分钟，离线导出可能消耗较多内存。仍要继续吗？')) return;
+  if (options.format === 'mp4' && typeof VideoEncoder === 'undefined' && !window.dreikantercut?.transcodeMp4) toast('WebCodecs 不可用，将使用 WebM 兜底', 'error');
+  exporting = true;
+  exportController = new AbortController();
   $('startExportBtn').disabled = true;
   $('cancelExportBtn').textContent = '取消导出';
   $('exportProgressWrap').hidden = false;
@@ -308,13 +364,15 @@ async function startExport() {
       const percent = Math.round(progress * 100);
       $('exportProgressBar').style.width = `${percent}%`;
       $('exportPercent').textContent = `${percent}%`;
-      $('exportStatus').textContent = progress > .8 ? '正在转码 MP4…' : `正在渲染 ${formatShortTime(time)} / ${formatShortTime(state.project.duration)}`;
-      plugins?.callHook('export.progress', { progress, time, options });
+      $('exportStatus').textContent = typeof time === 'string' ? time : progress > .8 ? '正在转码 MP4…' : `正在渲染 ${formatShortTime(time)} / ${formatShortTime(state.project.duration)}`;
+      plugins?.callHook('export.progress', { progress, time: typeof time === 'number' ? time : null, label: typeof time === 'string' ? time : '', options });
     }, exportController.signal);
     let blob;
     let extension = 'webm';
-    if (result instanceof Blob) blob = result;
-    else if (result?.buffer) { blob = new Blob([result.buffer], { type: 'video/mp4' }); extension = 'mp4'; }
+    if (result instanceof Blob) {
+      blob = result;
+      extension = blob.type.includes('mp4') ? 'mp4' : blob.type.includes('wav') ? 'wav' : blob.type.includes('png') ? 'png' : 'webm';
+    } else if (result?.buffer) { blob = new Blob([result.buffer], { type: 'video/mp4' }); extension = 'mp4'; }
     else throw new Error('导出器没有返回文件');
     downloadBlob(blob, `${safeFileName(state.project.name)}.${extension}`);
     plugins?.callHook('export.after', { project: state.project, options, size: blob.size });
@@ -405,6 +463,7 @@ function bindUI() {
   });
   $('mixerList').addEventListener('change', () => state.endTransaction('调整混音器'));
   document.addEventListener('app-toast', (event) => toast(event.detail));
+  document.addEventListener('effects-change', () => renderFilters(state));
   document.addEventListener('clip-context', (event) => {
     const menu = $('clipContextMenu');
     menu.hidden = false;
@@ -463,10 +522,15 @@ function bindUI() {
       if (!clip || !['video', 'image'].includes(clip.type)) return toast('请选择视频或图片素材');
       state.commit('应用滤镜', (project) => { project.clips.find((item) => item.id === clip.id).filter = filter.dataset.filter; });
     }
+    const effect = event.target.closest('[data-effect-type]');
+    if (effect) actions.addEffect(effect.dataset.effectType);
   });
 
   $('addTextBtn').addEventListener('click', () => actions.addText('输入文字'));
   $('addTimelineTextBtn').addEventListener('click', () => actions.addText('输入文字'));
+  $('importSrtBtn').addEventListener('click', () => $('srtInput').click());
+  $('exportSrtBtn').addEventListener('click', actions.exportSrt);
+  $('srtInput').addEventListener('change', (event) => { if (event.target.files[0]) actions.importSrt(event.target.files[0]); event.target.value = ''; });
   $('clearFilterBtn').addEventListener('click', () => {
     const clip = state.selectedClip;
     if (!clip) return;
@@ -505,6 +569,7 @@ function bindUI() {
   $('addTrackBtn').addEventListener('click', (event) => actions.addTrack(event.altKey ? 'audio' : 'video'));
   $('gridGuideBtn').addEventListener('click', () => { state.commit('切换三分线', (project) => { project.settings.grid = !project.settings.grid; }); });
   $('safeGuideBtn').addEventListener('click', () => { state.commit('切换安全框', (project) => { project.settings.safeArea = !project.settings.safeArea; }); });
+  $('scopeBtn').addEventListener('click', () => { $('scopePanel').hidden = !$('scopePanel').hidden; $('scopeBtn').classList.toggle('active', !$('scopePanel').hidden); });
   document.querySelectorAll('[data-tool]').forEach((button) => button.addEventListener('click', () => state.setTool(button.dataset.tool)));
   $('zoomRange').addEventListener('input', (event) => state.setZoom(event.target.value));
   $('zoomOutBtn').addEventListener('click', () => { state.setZoom(state.zoom - 15); $('zoomRange').value = state.zoom; });
@@ -528,6 +593,10 @@ function bindUI() {
   $('openProjectBtn').addEventListener('click', () => $('projectInput').click());
   $('projectInput').addEventListener('change', (event) => { if (event.target.files[0]) openProjectFile(event.target.files[0]); event.target.value = ''; closeModal('projectModal'); });
   $('recoverProjectBtn').addEventListener('click', recoverProject);
+  $('historyBtn').addEventListener('click', openHistory);
+  $('diagnosticsBtn').addEventListener('click', openDiagnostics);
+  $('refreshDiagnosticsBtn').addEventListener('click', openDiagnostics);
+  $('exportDiagnosticsBtn').addEventListener('click', () => { if (lastDiagnostics) downloadJson(lastDiagnostics, 'dreikantercut-diagnostics.json'); });
   $('applySettingsBtn').addEventListener('click', applySettings);
 
   $('startExportBtn').addEventListener('click', startExport);
@@ -600,8 +669,8 @@ function bindUI() {
   });
   window.dreikantercut?.appInfo?.().then((info) => {
     if (info?.ffmpeg) {
-      $('exportNote').textContent = '桌面端已启用 FFmpeg：先完整渲染所有特效与关键帧，再转码为 MP4。';
-      $('mp4Option').textContent = 'MP4（完整特效转码）';
+      $('exportNote').textContent = 'V3 优先使用 WebCodecs 离线逐帧导出 MP4；不可用时使用 FFmpeg 转码或 WebM 兜底。';
+      $('mp4Option').textContent = 'MP4（WebCodecs / FFmpeg）';
     }
   }).catch(() => {});
 }
@@ -638,6 +707,74 @@ function onKeyDown(event) {
   if (event.key === 'ArrowRight') { event.preventDefault(); state.setPlaying(false); state.setPlayhead(state.playhead + 1 / state.project.fps); }
   if (event.key === 'Home') { event.preventDefault(); state.setPlayhead(0); }
   if (event.key === 'End') { event.preventDefault(); state.setPlayhead(state.project.duration); }
+}
+
+function openHistory() {
+  const list = $('historyList');
+  const entries = [...state.history].reverse();
+  list.innerHTML = entries.length ? entries.map((entry, reverseIndex) => {
+    const index = state.history.length - 1 - reverseIndex;
+    return `<button class="history-item" data-history-index="${index}"><span class="history-index">${String(index + 1).padStart(2, '0')}</span><span><strong>${escapeHtml(entry.label)}</strong><small>恢复到此操作之前的状态</small></span></button>`;
+  }).join('') : '<div class="media-empty">暂无编辑历史</div>';
+  list.querySelectorAll('[data-history-index]').forEach((button) => button.addEventListener('click', () => {
+    const entry = state.history[Number(button.dataset.historyIndex)];
+    if (!entry || !confirm(`恢复到“${entry.label}”之前？`)) return;
+    state.restore(entry.snapshot);
+    state.setSelected(null);
+    closeModal('historyModal');
+    toast('已恢复历史状态', 'success');
+  }));
+  openModal('historyModal');
+}
+
+let lastDiagnostics = null;
+async function collectDiagnostics() {
+  const videoConfig = { codec: 'avc1.42001f', width: 1920, height: 1080, bitrate: 8_000_000, framerate: 30 };
+  const audioConfig = { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 192_000 };
+  let h264 = false;
+  let aac = false;
+  try { h264 = Boolean(await VideoEncoder.isConfigSupported(videoConfig)); } catch {}
+  try { aac = Boolean(await AudioEncoder.isConfigSupported(audioConfig)); } catch {}
+  let storage = { usage: 0, quota: 0 };
+  try { storage = await navigator.storage?.estimate() || storage; } catch {}
+  const missingMedia = state.project.media.filter((item) => !item.src).length;
+  return {
+    version: window.dreikantercut?.version || '3.0.0',
+    platform: window.dreikantercut?.platform || navigator.platform,
+    userAgent: navigator.userAgent,
+    webcodecs: typeof VideoEncoder !== 'undefined' && typeof AudioEncoder !== 'undefined',
+    h264, aac,
+    mediaRecorder: typeof MediaRecorder !== 'undefined',
+    webm: typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus'),
+    storage,
+    missingMedia,
+    media: state.project.media.length,
+    clips: state.project.clips.length,
+    tracks: state.project.tracks.length,
+    plugins: plugins ? [...plugins.plugins.values()].filter((plugin) => plugin.enabled).length : 0,
+    resolution: `${state.project.width}x${state.project.height}`,
+    fps: state.project.fps,
+    duration: state.project.duration
+  };
+}
+
+async function openDiagnostics() {
+  lastDiagnostics = await collectDiagnostics();
+  const info = lastDiagnostics;
+  const cards = [
+    ['WebCodecs', info.webcodecs ? '可用' : '不可用', info.webcodecs ? 'ok' : 'warn'],
+    ['H.264 编码', info.h264 ? '支持 1080p' : '不支持', info.h264 ? 'ok' : 'warn'],
+    ['AAC 编码', info.aac ? '支持 48 kHz 立体声' : '不支持', info.aac ? 'ok' : 'warn'],
+    ['WebM 兜底', info.webm ? 'VP9 + Opus 可用' : '不可用', info.webm ? 'ok' : 'warn'],
+    ['工程规模', `${info.clips} 片段 · ${info.tracks} 轨道 · ${info.media} 素材`, 'ok'],
+    ['缺失素材', info.missingMedia ? `${info.missingMedia} 个需要重新链接` : '全部在线', info.missingMedia ? 'warn' : 'ok'],
+    ['存储占用', `${(info.storage.usage / 1024 / 1024).toFixed(1)} MB / ${(info.storage.quota / 1024 / 1024).toFixed(0)} MB`, 'ok'],
+    ['启用插件', `${info.plugins} 个`, 'ok'],
+    ['工程规格', `${info.resolution} · ${info.fps} fps · ${info.duration.toFixed(1)} 秒`, 'ok'],
+    ['运行平台', info.platform, 'ok']
+  ];
+  $('diagnosticsGrid').innerHTML = cards.map(([title, value, status]) => `<div class="diagnostic-card ${status}"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(value)}</span></div>`).join('');
+  openModal('diagnosticsModal');
 }
 
 function openSettings() {
@@ -712,6 +849,10 @@ function commandList() {
     { id: 'undo', label: '撤销', description: '撤销上一步操作', icon: '↶', shortcut: 'Ctrl Z', run: () => state.undo() },
     { id: 'redo', label: '重做', description: '重做上一步操作', icon: '↷', shortcut: 'Ctrl Shift Z', run: () => state.redo() },
     { id: 'settings', label: '工程设置', description: '分辨率、帧率、声音与辅助线', icon: '⚙', shortcut: '', run: openSettings },
+    { id: 'history', label: '编辑历史', description: '查看并恢复最近 80 步编辑', icon: '≡', shortcut: '', run: openHistory },
+    { id: 'diagnostics', label: '诊断与编码能力', description: '检查 WebCodecs、存储与素材状态', icon: 'ⓘ', shortcut: '', run: openDiagnostics },
+    { id: 'import-srt', label: '导入 SRT 字幕', description: '将 SRT 转为可编辑字幕片段', icon: 'S', shortcut: '', run: () => $('srtInput').click() },
+    { id: 'export-srt', label: '导出 SRT 字幕', description: '从文字片段生成字幕文件', icon: 'S', shortcut: '', run: actions.exportSrt },
     { id: 'grid', label: '切换三分线', description: '显示或隐藏构图辅助线', icon: '▦', shortcut: '', run: () => state.commit('切换三分线', (project) => { project.settings.grid = !project.settings.grid; }) },
     { id: 'safe', label: '切换安全框', description: '显示或隐藏标题安全区', icon: '□', shortcut: '', run: () => state.commit('切换安全框', (project) => { project.settings.safeArea = !project.settings.safeArea; }) },
     { id: 'plugins', label: '插件接口', description: '查看插件 SDK 文档', icon: '◇', shortcut: '', run: () => openModal('pluginModal') },
@@ -813,6 +954,11 @@ function animationLoop(now) {
   } else if (dirty) {
     drawCurrent();
   }
+  if (!$('scopePanel').hidden && now - lastScopeUpdate > 120) {
+    drawWaveform($('waveformScope').getContext('2d'), canvas);
+    drawVectorscope($('vectorscopeScope').getContext('2d'), canvas);
+    lastScopeUpdate = now;
+  }
   requestAnimationFrame(animationLoop);
 }
 
@@ -842,7 +988,7 @@ async function init() {
   handleProjectChange();
   updatePlayingUI();
   requestAnimationFrame(animationLoop);
-  window.dreikantercut = Object.assign(window.dreikantercut || {}, { version: '2.0.0', state, plugins, actions });
+  window.dreikantercut = Object.assign(window.dreikantercut || {}, { version: '3.0.0', state, plugins, actions, diagnostics: collectDiagnostics });
 }
 
 init();

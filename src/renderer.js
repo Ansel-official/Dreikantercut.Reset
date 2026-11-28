@@ -1,3 +1,5 @@
+import { effects, effectParams } from './effects.js';
+
 const FILTER_CSS = {
   none: 'none',
   mono: 'grayscale(1) contrast(1.08)',
@@ -55,6 +57,7 @@ export class FrameRenderer {
     this.images = new Map();
     this.project = project;
     this.buffer = document.createElement('canvas');
+    this.scratch = document.createElement('canvas');
     this.rebuild(project);
   }
 
@@ -115,6 +118,44 @@ export class FrameRenderer {
       .at(-1) || null;
   }
 
+  async waitForSeek(element, target) {
+    if (element.readyState < 1) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 8000);
+        element.addEventListener('loadeddata', () => { clearTimeout(timer); resolve(); }, { once: true });
+        element.addEventListener('error', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+    }
+    if (Math.abs(element.currentTime - target) < .001) return;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 8000);
+      const done = () => { clearTimeout(timer); resolve(); };
+      element.addEventListener('seeked', done, { once: true });
+      element.addEventListener('error', done, { once: true });
+      try { element.currentTime = Math.max(0, target); } catch { done(); }
+    });
+  }
+
+  async seek(time) {
+    const visualTracks = this.tracks.map((track, index) => ({ track, index })).filter((entry) => entry.track.kind === 'video' || entry.track.kind === 'subtitle');
+    const tasks = [];
+    for (const { track, index } of visualTracks) {
+      if (track.hidden) continue;
+      const clip = this.getActiveClip(index, time);
+      if (!clip) continue;
+      if (clip.type === 'video') {
+        const element = this.elements.get(clip.fileId);
+        if (element) tasks.push(this.waitForSeek(element, (clip.trimStart || 0) + (time - clip.start) * (clip.speed || 1)));
+      }
+      if (clip.type === 'image') {
+        const image = this.images.get(clip.fileId);
+        if (image && (!image.complete || !image.naturalWidth)) tasks.push(Promise.race([image.decode?.().catch(() => {}) || Promise.resolve(), new Promise((resolve) => setTimeout(resolve, 3000))]));
+      }
+    }
+    await Promise.all(tasks);
+    this.syncAudio(time, false);
+  }
+
   render(ctx, time, options = {}) {
     const { seeking = false, playing = false } = options;
     const { width, height } = ctx.canvas;
@@ -126,7 +167,7 @@ export class FrameRenderer {
     ctx.fillStyle = this.project.background || '#000';
     ctx.fillRect(0, 0, width, height);
 
-    const videoTracks = this.tracks.map((track, index) => ({ track, index })).filter((entry) => entry.track.kind === 'video').sort((a, b) => a.index - b.index);
+    const videoTracks = this.tracks.map((track, index) => ({ track, index })).filter((entry) => entry.track.kind === 'video' || entry.track.kind === 'subtitle').sort((a, b) => a.index - b.index);
     for (const { track, index } of videoTracks) {
       if (track.hidden) continue;
       const clip = this.getActiveClip(index, time);
@@ -135,6 +176,44 @@ export class FrameRenderer {
 
     this.syncAudio(time, playing);
     ctx.restore();
+  }
+
+  clipFilter(clip) {
+    const parts = [];
+    if (clip.type !== 'text') {
+      const base = colorFilter(clip.color);
+      if (base !== 'none') parts.push(base);
+      if (clip.filter && clip.filter !== 'none' && FILTER_CSS[clip.filter]) parts.push(FILTER_CSS[clip.filter]);
+    }
+    for (const fx of clip.effects || []) {
+      if (fx.enabled === false) continue;
+      const def = effects.get(fx.type);
+      if (def?.kind === 'filter' && typeof def.filter === 'function') {
+        const value = def.filter(effectParams(fx));
+        if (value && value !== 'none') parts.push(value);
+      }
+    }
+    return parts.length ? parts.join(' ') : 'none';
+  }
+
+  applyEffects(ctx, clip, time, local, width, height) {
+    for (const fx of clip.effects || []) {
+      if (fx.enabled === false) continue;
+      const def = effects.get(fx.type);
+      if (!def || def.kind === 'filter' || def.kind === 'matrix') continue;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      try {
+        def.apply(ctx, {
+          w: width, h: height, q: 1, time, tLocal: local, project: this.project,
+          src: this.buffer, scratch: (w, h) => {
+            if (this.scratch.width !== w || this.scratch.height !== h) { this.scratch.width = w; this.scratch.height = h; }
+            return this.scratch;
+          }, fx: clip, p: effectParams(fx)
+        });
+      } catch (error) { console.warn('[effect]', fx.type, error); }
+      ctx.restore();
+    }
   }
 
   drawClip(ctx, clip, time, width, height, seeking, playing) {
@@ -150,14 +229,21 @@ export class FrameRenderer {
 
     const bufferContext = this.buffer.getContext('2d');
     bufferContext.save();
+    bufferContext.setTransform(1, 0, 0, 1, 0, 0);
     bufferContext.clearRect(0, 0, width, height);
-    bufferContext.filter = clip.type === 'text' ? 'none' : colorFilter(clip.color);
-    if (clip.filter && clip.filter !== 'none' && clip.type !== 'text') bufferContext.filter = `${bufferContext.filter === 'none' ? '' : bufferContext.filter + ' '}${FILTER_CSS[clip.filter] || ''}`.trim();
+    bufferContext.filter = this.clipFilter(clip);
+    for (const fx of clip.effects || []) {
+      if (fx.enabled === false) continue;
+      const def = effects.get(fx.type);
+      if (def?.kind !== 'matrix') continue;
+      try { def.matrix(bufferContext, { w: width, h: height, q: 1, p: effectParams(fx) }); } catch (error) { console.warn('[effect]', fx.type, error); }
+    }
     if (clip.type === 'video' && element?.readyState >= 2) this.drawVideo(bufferContext, element, width, height, clip.fit);
     if (clip.type === 'image' && image?.complete && image.naturalWidth) this.drawImage(bufferContext, image, width, height, clip.fit);
     if (clip.type === 'text') this.drawText(bufferContext, clip, width, height, 50, 50);
     bufferContext.restore();
 
+    this.applyEffects(bufferContext, clip, time, local, width, height);
     if (clip.type !== 'text' && clip.color?.vignette > 0) this.drawVignette(bufferContext, width, height, clip.color.vignette);
 
     const x = evaluateKeyframes(clip, 'x', local, clip.transform?.x ?? clip.x ?? 50);
@@ -166,17 +252,38 @@ export class FrameRenderer {
     const rotation = evaluateKeyframes(clip, 'rotation', local, clip.transform?.rotation ?? 0);
     let alpha = evaluateKeyframes(clip, 'opacity', local, clip.opacity ?? 1);
     let offsetX = 0;
-    if (['fade', 'dip', 'zoom', 'slide'].includes(clip.transition)) {
+    let wipe = null;
+    let blurAmount = 0;
+    if (['fade', 'dip', 'dipwhite', 'zoom', 'slide', 'push', 'wipeL', 'wipeR', 'wipeUp', 'wipeDown', 'blur'].includes(clip.transition)) {
       const fade = Math.min(.4, clip.duration / 3);
       const inProgress = clamp(local / fade, 0, 1);
       const outProgress = clamp((clip.duration - local) / fade, 0, 1);
-      alpha *= Math.min(inProgress, outProgress);
+      if (!clip.transition.startsWith('wipe')) alpha *= Math.min(inProgress, outProgress);
       if (clip.transition === 'zoom') scale *= .88 + .12 * ease(inProgress, 'easeOut');
       if (clip.transition === 'slide') offsetX = -12 * (1 - ease(inProgress, 'easeOut'));
+      if (clip.transition === 'push') offsetX = -100 * (1 - ease(inProgress, 'easeOut'));
+      if (clip.transition === 'blur') blurAmount = 14 * (1 - ease(inProgress, 'easeOut'));
+      if (clip.transition.startsWith('wipe')) wipe = { type: clip.transition, progress: inProgress };
     }
 
     ctx.save();
     ctx.globalAlpha = clamp(alpha, 0, 1);
+    if (clip.transition === 'dipwhite') {
+      ctx.globalAlpha = 1 - clamp(alpha, 0, 1);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+    }
+    if (wipe) {
+      ctx.beginPath();
+      const p = wipe.progress;
+      if (wipe.type === 'wipeL') ctx.rect(0, 0, width * p, height);
+      if (wipe.type === 'wipeR') ctx.rect(width * (1 - p), 0, width * p, height);
+      if (wipe.type === 'wipeUp') ctx.rect(0, height * (1 - p), width, height * p);
+      if (wipe.type === 'wipeDown') ctx.rect(0, 0, width, height * p);
+      ctx.clip();
+    }
+    if (blurAmount > .1) ctx.filter = `blur(${blurAmount}px)`;
     ctx.translate(width / 2 + (x - 50) / 100 * width + offsetX / 100 * width, height / 2 + (y - 50) / 100 * height);
     ctx.rotate(rotation * Math.PI / 180);
     ctx.scale(scale, scale);

@@ -22,7 +22,7 @@ export function createDefaultTracks() {
 
 export function createDefaultProject() {
   return {
-    version: 2,
+    version: 3,
     id: uid('project'),
     name: '未命名工程',
     width: 1920,
@@ -42,7 +42,7 @@ export function createDefaultProject() {
 
 export function upgradeProject(project) {
   const base = createDefaultProject();
-  const upgraded = { ...base, ...project, version: 2 };
+  const upgraded = { ...base, ...project, version: 3 };
   upgraded.tracks = Array.isArray(project.tracks) && project.tracks.length ? project.tracks : createDefaultTracks();
   upgraded.markers = Array.isArray(project.markers) ? project.markers : [];
   upgraded.settings = { ...base.settings, ...(project.settings || {}) };
@@ -61,7 +61,8 @@ export function upgradeProject(project) {
     textColor: clip.textColor || (typeof clip.color === 'string' ? clip.color : '#ffffff'),
     transform: { x: 50, y: 50, scale: 1, rotation: 0, ...(clip.transform || {}) },
     color: { exposure: 0, contrast: 0, saturation: 0, temperature: 0, tint: 0, vignette: 0, ...(typeof clip.color === 'object' ? clip.color : {}) },
-    keyframes: clip.keyframes || {}
+    keyframes: clip.keyframes || {},
+    effects: clip.effects || []
   }));
   return upgraded;
 }
@@ -69,7 +70,11 @@ export function upgradeProject(project) {
 function serializeProject(project) {
   const copy = structuredClone(project);
   for (const clip of copy.clips) delete clip.src;
-  for (const item of copy.media) delete item.src;
+  for (const item of copy.media) {
+    delete item.src;
+    if (item.thumbnail?.startsWith('blob:')) item.thumbnail = '';
+    if (Array.isArray(item.thumbnails)) item.thumbnails = item.thumbnails.filter((thumb) => !thumb.startsWith('blob:'));
+  }
   return copy;
 }
 
@@ -77,6 +82,7 @@ export class AppState {
   constructor() {
     this.project = createDefaultProject();
     this.selectedId = null;
+    this.selectedIds = [];
     this.playhead = 0;
     this.playing = false;
     this.zoom = 70;
@@ -182,8 +188,17 @@ export class AppState {
     this.saveLocal();
   }
 
-  setSelected(id) {
-    this.selectedId = id;
+  setSelected(id, additive = false) {
+    if (id === null) {
+      this.selectedId = null;
+      this.selectedIds = [];
+    } else if (additive) {
+      this.selectedIds = this.selectedIds.includes(id) ? this.selectedIds.filter((item) => item !== id) : [...this.selectedIds, id];
+      this.selectedId = id;
+    } else {
+      this.selectedId = id;
+      this.selectedIds = id ? [id] : [];
+    }
     this.emit('selection', id);
   }
 

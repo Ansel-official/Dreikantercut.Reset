@@ -1,7 +1,7 @@
 {
   "id": "dreikantercut.text-stamp",
   "name": "文字落款",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "author": "Dreikantercut",
   "icon": "T",
   "description": "在播放头位置添加一枚简洁的 Dreikantercut 文字落款。"

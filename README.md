@@ -1,24 +1,25 @@
-# Dreikantercut 2.0
+# Dreikantercut 3.0
 
 Dreikantercut 是一个面向专业创作流程的开源视频剪辑器。浏览器即可运行，同一套 Web 核心可打包为 Windows 桌面端与 Android 应用；界面极简，支持多轨时间线、关键帧、调色、文字与插件扩展。
 
-当前源码版本：**2.0.0**（MIT License）。
+当前源码版本：**3.0.0**（MIT License）。
 
 ## 功能
 
-- **多轨时间线**：视频、叠加、音频轨道，支持静音、独奏、隐藏、锁定、吸附、缩放与章节标记。
+- **多轨时间线**：视频、叠加、字幕、音频轨道，支持静音、独奏、隐藏、锁定、吸附、缩放、章节标记与 Shift 多选。
 - **素材**：拖拽导入视频、图片、音频，素材搜索，视频最多 6 帧缩略图，真实音频波形。
 - **剪辑**：分割、复制、删除、边缘修剪、波纹删除；拖动时按住 Alt 插入并推开同轨片段。
 - **关键帧**：位置、缩放、旋转、不透明度、音量，使用 easeInOut 缓动。
-- **画面**：8 种画面滤镜；曝光、对比度、饱和度、色温、色调、暗角；文字样式与描边；淡入淡出 / 黑场 / 推进 / 滑入转场。
-- **音频**：混音器、主输出、轨道音量、片段音量与淡入淡出、旁白录制。
-- **工程**：工程设置、三分线、安全框、6 版自动恢复历史、`.dkan` 工程导入导出。
-- **导出**：浏览器与 Android 导出 WebM；Windows 桌面端检测到 FFmpeg 时转码 MP4。
-- **扩展**：插件 SDK 2.0，提供命令、面板、菜单、事件、存储、时间线与导出钩子。
+- **画面**：24 个可叠加特效与 12 种风格预设；曝光、对比度、饱和度、色温、色调、暗角；11 种入场/擦除/模糊转场。
+- **字幕**：SRT 导入/导出、独立字幕轨、文字样式与描边。
+- **音频**：离线多轨混音、总线压缩、轨道音量、主输出、片段音量关键帧与淡入淡出、旁白录制。
+- **工程**：工程设置、三分线、安全框、RGB 波形与矢量示波器、6 版自动恢复、80 步编辑历史、诊断面板。
+- **导出**：WebCodecs 离线逐帧 H.264/AAC MP4、WAV 混音、PNG 静帧、WebM 兜底；支持进度、取消与导出预检。MP4 采用非分片封装，常规项目适用；超长或超大项目建议使用 WebM 或分段导出。
+- **扩展**：插件 SDK 3.0，提供命令、面板、菜单、事件、存储、时间线、导出钩子与特效注册。
 
 ## 快速开始
 
-需要 Node.js 20 或更高版本。仅本地预览不需要安装 npm 依赖。
+需要 Node.js 22 或更高版本。仅本地预览不需要安装 npm 依赖。
 
 ### 浏览器 / 本地离线运行
 
@@ -37,7 +38,7 @@ npm install
 npm start
 ```
 
-`npm install` 会安装 Electron 与 `ffmpeg-static`；MP4 转码依赖后者提供的 FFmpeg 可执行文件。
+`npm install` 会安装 Electron 与 `ffmpeg-static`；WebCodecs 不可用时，MP4 转码依赖后者提供的 FFmpeg 可执行文件。
 
 ### 构建 Windows 安装包
 
@@ -46,7 +47,7 @@ npm install
 npm run build:win
 ```
 
-安装包输出到 `release/Dreikantercut-Setup-2.0.0.exe`。需在 Windows 上构建；electron-builder 会把 `ffmpeg.exe` 一并打包。
+安装包输出到 `release/Dreikantercut-Setup-3.0.0.exe`。需在 Windows 上构建；electron-builder 会把 `ffmpeg.exe` 一并打包。
 
 ## 构建
 
@@ -102,14 +103,14 @@ scripts/                   本地预览、Web 构建与语法检查脚本
 .github/workflows/         GitHub Actions 构建工作流
 ```
 
-`src/main.js` 负责启动与事件绑定，`src/state.js` 管理工程状态、撤销栈与自动保存，`src/renderer.js` 负责 Canvas 画面合成，`src/exporter.js` 通过 MediaRecorder 录制 WebM。
+`src/main.js` 负责启动与事件绑定，`src/state.js` 管理工程状态、撤销栈与自动保存，`src/renderer.js` 负责 Canvas 画面合成，`src/offline-export.js` 负责 WebCodecs 逐帧编码、离线音频混合与 MP4 导出，`src/mp4.js` 提供无依赖 ISO BMFF 封装器。
 
 ## 工程文件与数据
 
 - `.dkan` 工程文件是 JSON，保存工程设置、剪辑数据、素材索引、缩略图与波形缓存，不内嵌原始媒体文件。
 - 原始素材存放在浏览器 / Electron 的 IndexedDB 中；换设备打开工程时无法自动找回原文件，需要重新导入素材。
 - Electron 桌面端固定使用 `127.0.0.1:4137` 的本地服务，以保证 IndexedDB 与 localStorage 在重启后仍可访问；可用 `DREIKANTERCUT_PORT` 环境变量覆盖。
-- 旧版工程会在打开时自动升级为 V2 数据模型。
+- 旧版工程会在打开时自动升级为 V3 数据模型。
 
 ## 插件开发
 
@@ -119,7 +120,7 @@ scripts/                   本地预览、Web 构建与语法检查脚本
 {
   "id": "com.example.my-plugin",
   "name": "我的插件",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "author": "Your Name",
   "icon": "P"
 }
@@ -127,10 +128,15 @@ scripts/                   本地预览、Web 构建与语法检查脚本
 
 ```js
 export function activate(api) {
-  api.commands.register('hello', () => api.ui.toast('Hello from V2'));
+  api.commands.register('hello', () => api.ui.toast('Hello from V3'));
   api.ui.registerMenuItem('hello-menu', '运行 Hello', () => api.commands.execute('hello'));
   api.timeline.onSelection((clip) => console.log(clip?.id));
   api.export.onProgress(({ progress }) => console.log(progress));
+  api.effects.register({
+    id: 'com.example.soft-fade', name: '柔和褪色', category: '风格', kind: 'filter',
+    params: [{ key: 'amount', label: '强度', type: 'range', min: 0, max: 1, step: 0.01, default: 0.6 }],
+    filter: (p) => `contrast(${1 - p.amount * 0.18}) saturate(${1 - p.amount * 0.25})`
+  });
 }
 ```
 

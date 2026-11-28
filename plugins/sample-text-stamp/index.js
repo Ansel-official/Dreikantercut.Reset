@@ -1,4 +1,15 @@
 export function activate(api) {
+  api.effects.register({
+    id: 'dreikantercut.soft-fade',
+    name: '柔和褪色',
+    category: '风格',
+    kind: 'filter',
+    params: [
+      { key: 'amount', label: '强度', type: 'range', min: 0, max: 1, step: 0.01, default: 0.6 }
+    ],
+    filter: (params) => `contrast(${1 - params.amount * 0.18}) saturate(${1 - params.amount * 0.25}) brightness(${1 + params.amount * 0.08})`
+  });
+
   api.commands.register('add-stamp', () => {
     api.timeline.addText('DREIKANTERCUT', {
       fontSize: 28,
