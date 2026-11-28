@@ -1,9 +1,29 @@
+# Dependencies
 node_modules/
-release/
+
+# Build output
 dist/
+release/
+out/
 android/app/build/
 android/build/
 android/.gradle/
 android/local.properties
+
+# Generated Android web assets (copied by syncWebAssets)
+android/app/src/main/assets/www/
+
+# Logs and local tooling
 *.log
+.env
+.env.*
+.vscode/
+.idea/
+*.iml
 .DS_Store
+Thumbs.db
+
+# Local projects and packaged artifacts
+*.dkan
+*.apk
+*.aab

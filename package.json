@@ -5,9 +5,22 @@
   "productName": "Dreikantercut",
   "license": "MIT",
   "author": "Dreikantercut Contributors",
+  "private": true,
   "type": "module",
   "main": "electron/main.cjs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ansel-official/Dreikantercut.R.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ansel-official/Dreikantercut.R/issues"
+  },
+  "homepage": "https://github.com/Ansel-official/Dreikantercut.R#readme",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
+    "check": "node scripts/check-syntax.mjs",
     "dev": "node scripts/server.mjs",
     "build:web": "node scripts/prepare-web.mjs",
     "start": "electron .",
@@ -30,6 +43,7 @@
     },
     "files": [
       "index.html",
+      "electron/**/*",
       "src/**/*",
       "plugins/**/*",
       "public/**/*",
